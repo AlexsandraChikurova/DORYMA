@@ -1,10 +1,7 @@
 (() => {
   const opening = document.getElementById("opening");
   if (!opening) return;
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let overrideMotion = new URLSearchParams(location.search).get("flight") === "1";
-  try { overrideMotion ||= localStorage.getItem("doruma.flight") === "on"; } catch {}
-  const shouldReduce = () => motion.matches && !overrideMotion;
+  // The short branded opening always plays; 3D motion preferences remain independent.
   const canvas = opening.querySelector("canvas");
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { opening.remove(); return; }
@@ -47,7 +44,6 @@
     if (!opening.isConnected || leaving !== undefined) return;
     leaving = performance.now();
     alignFragment();
-    if (shouldReduce()) { dismiss(); return; }
     opening.classList.add("is-leaving");
     setTimeout(dismiss, 220);
   }
@@ -110,17 +106,14 @@
     if (!grid) return;
     if (started === undefined) started = now;
     const elapsed = now - started;
-    // Keep the original artwork visible even when the OS reduces motion.
-    // In that mode the fully revealed image is still, with no zoom or fade.
-    const reduced = shouldReduce();
-    const age = reduced ? 1450 : elapsed;
+    const age = elapsed;
     if (leaving === undefined && ((elapsed >= 1100 && "interfaceReady" in document.documentElement.dataset) || elapsed >= 1450)) {
       leave();
       if (!opening.isConnected) return;
     }
     if (grid) {
       const { width, height, cells } = grid;
-      const exit = reduced || leaving === undefined ? 0 : ease(leaving, leaving + 210, now);
+      const exit = leaving === undefined ? 0 : ease(leaving, leaving + 210, now);
       const sweep = (age - 160) / 610;
       context.drawImage(backdrop, 0, 0, width, height);
       context.save();
