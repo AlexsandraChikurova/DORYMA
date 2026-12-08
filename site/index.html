@@ -7,14 +7,15 @@
   <meta name="description" content="Камерный театр DORUMA. Выберите сеанс и посмотрите, как спектакль выглядит с разных кресел.">
   <title>DORUMA — камерный театр</title>
   <link rel="icon" href="./assets/daruma.webp" type="image/webp">
+  <link rel="preload" href="./assets/daruma-intro.webp" as="image" type="image/webp">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div class="opening" id="opening" hidden>
+  <div class="opening" id="opening" hidden aria-hidden="true">
     <canvas aria-hidden="true"></canvas>
   </div>
-  <script src="./intro.js?v=3"></script>
+  <script src="./intro.js?v=4"></script>
   <a class="skip-link" href="#main">К содержанию</a>
   <header class="site-header" id="top">
     <div class="shell header-inner">

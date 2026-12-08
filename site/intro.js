@@ -5,12 +5,12 @@
   let overrideMotion = new URLSearchParams(location.search).get("flight") === "1";
   try { overrideMotion ||= localStorage.getItem("doruma.flight") === "on"; } catch {}
   const shouldReduce = () => motion.matches && !overrideMotion;
-  if (shouldReduce()) return;
   const canvas = opening.querySelector("canvas");
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { opening.remove(); return; }
 
-  const started = performance.now();
+  // Start the reveal when the image is ready, not while it is downloading.
+  let started;
   const mask = new Image();
   const palette = ["#6e201e", "#ae2d29", "#da3b32", "#ff4e3e", "#ff6d54",
     "#65463a", "#a5775e", "#d4a98b", "#f0cbb0", "#ffe4cd"];
@@ -44,9 +44,10 @@
   }
 
   function leave() {
-    if (leaving !== undefined) return;
+    if (!opening.isConnected || leaving !== undefined) return;
     leaving = performance.now();
     alignFragment();
+    if (shouldReduce()) { dismiss(); return; }
     opening.classList.add("is-leaving");
     setTimeout(dismiss, 220);
   }
@@ -105,12 +106,21 @@
   }
 
   function draw(now) {
-    if (!opening.isConnected || shouldReduce()) { dismiss(); return; }
-    const age = now - started;
-    if (leaving === undefined && ((age >= 825 && "interfaceReady" in document.documentElement.dataset) || age >= 1240)) leave();
+    if (!opening.isConnected) { dismiss(); return; }
+    if (!grid) return;
+    if (started === undefined) started = now;
+    const elapsed = now - started;
+    // Keep the original artwork visible even when the OS reduces motion.
+    // In that mode the fully revealed image is still, with no zoom or fade.
+    const reduced = shouldReduce();
+    const age = reduced ? 1450 : elapsed;
+    if (leaving === undefined && ((elapsed >= 1100 && "interfaceReady" in document.documentElement.dataset) || elapsed >= 1450)) {
+      leave();
+      if (!opening.isConnected) return;
+    }
     if (grid) {
       const { width, height, cells } = grid;
-      const exit = leaving === undefined ? 0 : ease(leaving, leaving + 210, now);
+      const exit = reduced || leaving === undefined ? 0 : ease(leaving, leaving + 210, now);
       const sweep = (age - 160) / 610;
       context.drawImage(backdrop, 0, 0, width, height);
       context.save();
@@ -137,11 +147,17 @@
   }, options);
   addEventListener("resize", () => { if (grid) prepareGrid(); }, options);
   addEventListener("pagehide", dismiss, options);
-  motion.addEventListener("change", () => { if (shouldReduce()) dismiss(); }, options);
-  mask.onload = () => { if (opening.isConnected) prepareGrid(); };
+  mask.onload = () => {
+    if (!opening.isConnected) return;
+    try {
+      prepareGrid();
+      if (!grid || !grid.cells.length) { dismiss(); return; }
+      frame = requestAnimationFrame(draw);
+    } catch { dismiss(); }
+  };
   mask.onerror = dismiss;
-  mask.src = new URL("./assets/daruma-intro.webp", document.currentScript.src);
   opening.hidden = false;
-  deadline = setTimeout(dismiss, 1500);
-  frame = requestAnimationFrame(draw);
+  // A failed or slow asset must never trap the visitor on the opening layer.
+  deadline = setTimeout(() => { alignFragment(); dismiss(); }, 2500);
+  mask.src = new URL("./assets/daruma-intro.webp", document.currentScript.src);
 })();
