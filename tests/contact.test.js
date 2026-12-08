@@ -48,7 +48,30 @@ test("DORUMA: validation, email payload, idempotency, errors and configuration",
     if (oldSender === undefined) delete process.env.FEEDBACK_FROM_EMAIL; else process.env.FEEDBACK_FROM_EMAIL = oldSender;
   });
   assert.equal((await contact.fetch(new Request(origin + "/api/contact"))).status, 405);
-  assert.equal((await contact.fetch(request(payload, { headers: { Origin: "https://other.example" } }))).status, 403);
+  const githubOrigin = "https://alexsandrachikurova.github.io";
+  const preflight = originHeader => new Request(origin + "/api/contact", {
+    method: "OPTIONS",
+    headers: {
+      Origin: originHeader,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type,idempotency-key",
+    },
+  });
+  const cors = await contact.fetch(preflight(githubOrigin));
+  assert.equal(cors.status, 204);
+  assert.equal(cors.headers.get("Access-Control-Allow-Origin"), githubOrigin);
+  assert.match(cors.headers.get("Access-Control-Allow-Methods"), /POST/);
+  assert.match(cors.headers.get("Access-Control-Allow-Headers"), /Idempotency-Key/i);
+  assert.match(cors.headers.get("Vary"), /Origin/);
+  const blockedPreflight = await contact.fetch(preflight("https://other.example"));
+  assert.equal(blockedPreflight.status, 403);
+  assert.equal(blockedPreflight.headers.get("Access-Control-Allow-Origin"), null);
+  const denied = await contact.fetch(request(payload, { headers: { Origin: "https://other.example" } }));
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+  const invalidFromGithub = await contact.fetch(request({ ...payload, consent: false }, { headers: { Origin: githubOrigin } }));
+  assert.equal(invalidFromGithub.status, 400);
+  assert.equal(invalidFromGithub.headers.get("Access-Control-Allow-Origin"), githubOrigin);
   assert.equal((await contact.fetch(request(payload, { headers: { "Content-Type": "text/plain" } }))).status, 415);
   assert.equal((await contact.fetch(request(payload, { headers: { "Idempotency-Key": "invalid" } }))).status, 400);
   assert.equal((await contact.fetch(request({ ...payload, email: "someone@example.com,another@example.com" }))).status, 400);
@@ -76,7 +99,10 @@ test("DORUMA: validation, email payload, idempotency, errors and configuration",
   assert.match(attempts[0].data.text, /Подскажите, хорошо ли видно героиню у ширмы\?/);
   assert.equal(attempts[0].data.html, undefined);
   // Retrying the identical request uses the exact same body and key.
-  assert.equal((await contact.fetch(request(payload))).status, 200);
+  const githubResult = await contact.fetch(request(payload, { headers: { Origin: githubOrigin } }));
+  assert.equal(githubResult.status, 200);
+  assert.equal(githubResult.headers.get("Access-Control-Allow-Origin"), githubOrigin);
+  assert.equal((await githubResult.json()).ok, true);
   assert.deepEqual(attempts[1].data, attempts[0].data);
   assert.equal(attempts[1].opts.headers["Idempotency-Key"], attempts[0].opts.headers["Idempotency-Key"]);
   const generic = { ...payload, play: "", session: "", row: "", seat: "", phone: "" };

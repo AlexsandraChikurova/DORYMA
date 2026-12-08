@@ -1,6 +1,6 @@
 const limits = { name: 60, email: 120, phone: 25, play: 160, session: 100, row: 8, seat: 8, message: 1500, website: 200 };
-const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-const json = (data, status = 200) => Response.json(data, { status, headers });
+const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Vary": "Origin" };
+const githubPagesOrigin = "https://alexsandrachikurova.github.io";
 const isEmail = value => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(value);
 
 async function readForm(request) {
@@ -34,9 +34,27 @@ async function readForm(request) {
 
 export default {
   async fetch(request) {
-    if (request.method !== "POST") return json({ error: "Используйте POST-запрос." }, 405);
     const origin = request.headers.get("origin");
-    if (origin && origin !== new URL(request.url).origin) return json({ error: "Запрос с другого сайта запрещён." }, 403);
+    const sameOrigin = new URL(request.url).origin;
+    // Allow the public GitHub Pages interface to use this Vercel function.
+    // The Resend secret and recipient always remain on the server.
+    const fromGithubPages = origin === githubPagesOrigin;
+    const responseHeaders = fromGithubPages
+      ? { ...headers, "Access-Control-Allow-Origin": githubPagesOrigin }
+      : headers;
+    const json = (data, status = 200) => Response.json(data, { status, headers: responseHeaders });
+    if (origin && origin !== sameOrigin && !fromGithubPages) {
+      return json({ error: "Запрос с другого сайта запрещён." }, 403);
+    }
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        ...responseHeaders,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key",
+        "Access-Control-Max-Age": "600",
+      } });
+    }
+    if (request.method !== "POST") return json({ error: "Используйте POST-запрос." }, 405);
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) return json({ error: "Ожидается JSON." }, 415);
 
     let data;

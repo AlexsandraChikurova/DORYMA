@@ -643,7 +643,10 @@ async function sendQuestion(event) {
   submit.disabled = true;
   status.textContent = "Отправляем сообщение…";
   try {
-    const response = await fetch("/api/contact", {
+    const contactEndpoint = location.origin === "https://alexsandrachikurova.github.io"
+      ? "https://doryma.vercel.app/api/contact"
+      : "/api/contact";
+    const response = await fetch(contactEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": pendingMessage.id },
       body: payload,
